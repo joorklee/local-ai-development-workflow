@@ -1,0 +1,26 @@
+{
+  "providers": {
+    "ollama": {
+      "baseUrl": "https://<replace-me>/v1",
+      "api": "openai-completions",
+      "apiKey": "<replace-me>",
+      "models": [
+        {
+          "id": "Qwen3.6-27B",
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "off": "off"
+          },
+          "input": [
+            "text"
+          ],
+          "contextWindow": 262000,
+          "maxTokens": 32768
+        }
+      ]
+    }
+  }
+}

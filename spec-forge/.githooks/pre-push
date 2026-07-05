@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# spec-forge pre-push hook — fast, local, free.
+# Runs ONLY the local Qwen spec-conformance critic on the outgoing diff so obvious
+# problems are caught before code leaves the machine. The full jury runs later in CI.
+#
+# Install once:  git config core.hooksPath .githooks
+# Bypass once:   git push --no-verify
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# Load endpoint config if present (QWEN_LOCAL_URL, QWEN_LOCAL_MODEL, etc.)
+[ -f scripts/review/config.env ] && set -a && . scripts/review/config.env && set +a
+
+# Diff of what is about to be pushed vs upstream (fallback: last commit).
+UPSTREAM="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
+if [ -n "$UPSTREAM" ]; then
+  RANGE="${UPSTREAM}..HEAD"
+else
+  RANGE="HEAD~1..HEAD"
+fi
+
+DIFF="$(git diff "$RANGE" -- '*.go' '*.py' '*.ts' '*.js' '*.rs' '*.java' 2>/dev/null || true)"
+if [ -z "$DIFF" ]; then
+  echo "spec-forge: no reviewable code changes in $RANGE — skipping local critic."
+  exit 0
+fi
+
+echo "spec-forge: running local Qwen spec-conformance pass on $RANGE ..."
+# --only qwen keeps it single-critic and offline; --advisory never blocks the push.
+if ! python3 scripts/review/panel.py --diff-range "$RANGE" --only qwen --advisory; then
+  echo "spec-forge: local critic reported issues (advisory). Review above, then re-push."
+  # Advisory: do not block. Change 'exit 0' to 'exit 1' to make the local pass blocking.
+  exit 0
+fi

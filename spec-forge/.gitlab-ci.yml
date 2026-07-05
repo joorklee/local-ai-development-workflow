@@ -1,0 +1,48 @@
+# spec-forge CI: deterministic gates gate the pipeline; the AI jury runs only after
+# they pass, only on merge requests, and is advisory by default.
+
+stages:
+  - gates
+  - review
+
+# ---- Stage 1: deterministic gates (non-negotiable, block on failure) ----
+lint:
+  stage: gates
+  script:
+    - echo "Run your linter/formatter here, e.g. golangci-lint run ./..."
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+test:
+  stage: gates
+  script:
+    - echo "Run your test suite with changed-line coverage here."
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+sast_secrets:
+  stage: gates
+  script:
+    - echo "Run SAST (e.g. semgrep) and secret scan (e.g. gitleaks) here."
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ---- Stage 2: the panel of critics (advisory; runs only if gates pass) ----
+ai_review:
+  stage: review
+  image: python:3.12-slim
+  variables:
+    REVIEW_BLOCKING: "false"      # flip to "true" to block on critical (after calibration)
+    ESCALATE_LABEL: "needs-human-review"
+  before_script:
+    - pip install --quiet requests
+  script:
+    - python3 scripts/review/panel.py
+        --diff-range "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME...HEAD"
+        --context specs/ docs/adr/ .specify/memory/constitution.md
+        --post-gitlab
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  # allow_failure honors advisory mode; panel.py exits non-zero only when
+  # REVIEW_BLOCKING=true AND a critical finding survives the coordinator.
+  allow_failure: true
